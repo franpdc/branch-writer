@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c \"import os; path = '/Users/francisco/Documents/Programação/branch writing app'; print\\(repr\\(path\\)\\); print\\(os.path.exists\\(path\\)\\); print\\(os.listdir\\(path\\) if os.path.exists\\(path\\) else 'not found'\\)\")",
+      "Bash(python3 -c ' *)",
+      "Bash(python3 -c \"import os; print\\(os.path.abspath\\('/Users/francisco/Documents/Programação/branch writing app '\\)\\)\")",
+      "Bash(npm --version)",
+      "WebSearch"
+    ]
+  }
+}
