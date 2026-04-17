@@ -14,16 +14,11 @@ function compile(nodes: NodeMap): string {
     const node = nodes[nodeId]
     if (!node) return
     if (node.content.trim()) current.push(node.content.trim())
-
     const children = Object.values(nodes)
       .filter((n) => n.parentId === nodeId)
       .sort((a, b) => a.order - b.order)
-
     if (children.length === 0) {
-      if (current.length > 0) {
-        paragraphs.push(current.join(' '))
-        current = []
-      }
+      if (current.length > 0) { paragraphs.push(current.join(' ')); current = [] }
     } else {
       for (const child of children) walk(child.id)
     }
@@ -31,18 +26,12 @@ function compile(nodes: NodeMap): string {
 
   for (const n of rootChildren) walk(n.id)
   if (current.length > 0) paragraphs.push(current.join(' '))
-
   return paragraphs.join('\n\n')
 }
 
-interface LinearViewProps {
-  onClose: () => void
-}
-
-export function LinearView({ onClose }: LinearViewProps) {
+export function LinearView({ onClose }: { onClose: () => void }) {
   const nodes = useNodeStore((s) => s.nodes)
   const [copied, setCopied] = useState(false)
-
   const text = compile(nodes)
 
   const handleCopy = async () => {
@@ -53,41 +42,70 @@ export function LinearView({ onClose }: LinearViewProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+      style={{
+        position: 'fixed', inset: 0, zIndex: 50,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(4px)',
+      }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="relative w-full max-w-2xl mx-4 bg-graphite-850 border border-graphite-700 rounded-lg shadow-2xl flex flex-col max-h-[80vh]">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-graphite-700 shrink-0">
-          <span className="text-xs font-medium text-graphite-300 tracking-widest uppercase">
+      <div style={{
+        position: 'relative', width: '100%', maxWidth: '640px', margin: '0 16px',
+        background: 'var(--card-bg)', border: '1px solid var(--border-divider)',
+        borderRadius: '12px', boxShadow: 'var(--card-shadow-active)',
+        display: 'flex', flexDirection: 'column', maxHeight: '80vh',
+        transition: 'background 280ms',
+      }}>
+        {/* Header */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '12px 16px', borderBottom: '1px solid var(--border-divider)',
+          flexShrink: 0,
+        }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', letterSpacing: '0.15em', textTransform: 'uppercase', fontWeight: 500 }}>
             Compiled Text
           </span>
-          <div className="flex items-center gap-2">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
               onClick={handleCopy}
-              className="flex items-center gap-1.5 px-3 py-1 text-xs rounded bg-graphite-700 hover:bg-graphite-600 text-graphite-100 transition-colors"
+              style={{
+                display: 'flex', alignItems: 'center', gap: '5px',
+                padding: '5px 12px', fontSize: '11px', borderRadius: '6px',
+                background: 'var(--border-divider)', border: 'none',
+                color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit',
+                transition: 'background 150ms',
+              }}
             >
-              {copied ? (
-                <Check size={12} className="text-green-400" />
-              ) : (
-                <Copy size={12} />
-              )}
+              {copied ? <Check size={11} style={{ color: '#22c55e' }} /> : <Copy size={11} />}
               {copied ? 'Copied!' : 'Copy'}
             </button>
             <button
               onClick={onClose}
-              className="text-graphite-400 hover:text-graphite-100 transition-colors"
+              style={{
+                padding: '4px', background: 'transparent', border: 'none',
+                color: 'var(--text-muted)', cursor: 'pointer', lineHeight: 0, borderRadius: '4px',
+              }}
             >
-              <X size={16} />
+              <X size={14} />
             </button>
           </div>
         </div>
-        <div className="overflow-y-auto p-5 flex-1">
+
+        {/* Content */}
+        <div style={{ overflowY: 'auto', padding: '20px' }}>
           {text ? (
-            <pre className="whitespace-pre-wrap text-sm leading-relaxed text-graphite-100 font-sans">
+            <pre style={{
+              margin: 0, whiteSpace: 'pre-wrap',
+              fontSize: '14px', lineHeight: '1.75',
+              color: 'var(--text-primary)', fontFamily: 'inherit',
+              letterSpacing: '-0.01em',
+            }}>
               {text}
             </pre>
           ) : (
-            <p className="text-graphite-500 italic text-sm">No content yet.</p>
+            <p style={{ margin: 0, color: 'var(--text-dim)', fontStyle: 'italic', fontSize: '13px' }}>
+              No content yet.
+            </p>
           )}
         </div>
       </div>

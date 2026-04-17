@@ -2,7 +2,7 @@ import { useRef, useEffect, useCallback } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripHorizontal, X, ChevronRight } from 'lucide-react'
-import { useNodeStore, type NodeId } from '../store/useNodeStore'
+import { useNodeStore, type NodeId, ROOT_ID } from '../store/useNodeStore'
 
 interface CardProps {
   id: NodeId
@@ -24,14 +24,23 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
   )
 
   const isEditing = editingId === id
+  const isSomeoneElseEditing = !!editingId && !isEditing
+
+  const cardState: 'editing' | 'active' | 'ancestor' | 'default' = isEditing
+    ? 'editing'
+    : isActive
+    ? 'active'
+    : isAncestor
+    ? 'ancestor'
+    : 'default'
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id })
 
-  const style = {
+  const dndStyle = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.3 : 1,
+    opacity: isDragging ? 0.2 : 1,
   }
 
   const resize = useCallback(() => {
@@ -41,9 +50,7 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
     el.style.height = el.scrollHeight + 'px'
   }, [])
 
-  useEffect(() => {
-    if (isEditing) resize()
-  }, [isEditing, node?.content, resize])
+  useEffect(() => { if (isEditing) resize() }, [isEditing, node?.content, resize])
 
   useEffect(() => {
     if (isEditing && textareaRef.current) {
@@ -55,7 +62,7 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!isActive) setActive(id)
+    if (!isEditing) setActive(id)
   }
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -64,51 +71,36 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
     setEditing(id)
   }
 
-  const handleTextareaKey = (e: React.KeyboardEvent) => {
+  const handleTextareaKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const isMod = e.ctrlKey || e.metaKey
     if ((isMod && e.key === 'Enter') || e.key === 'Escape') {
       e.preventDefault()
       setEditing(null)
+      return
+    }
+    if (e.shiftKey && e.key === 'Tab') {
+      e.preventDefault()
+      setEditing(null)
+      if (node?.parentId && node.parentId !== ROOT_ID) setActive(node.parentId)
     }
   }
 
   if (!node) return null
 
-  // ── Visual state ──────────────────────────────────────────
-  let bg = 'bg-graphite-850'
-  let border = 'border-graphite-800'
-  let leftAccent = ''
-  let textColor = 'text-graphite-300'
-
-  if (isEditing) {
-    bg = 'bg-graphite-800'
-    border = 'border-graphite-700'
-    leftAccent = 'border-l-2 !border-l-blue-500/70'
-    textColor = 'text-graphite-50'
-  } else if (isActive) {
-    bg = 'bg-graphite-800'
-    border = 'border-graphite-600'
-    leftAccent = 'border-l-2 !border-l-graphite-50'
-    textColor = 'text-graphite-50'
-  } else if (isAncestor) {
-    bg = 'bg-graphite-850'
-    border = 'border-graphite-700'
-    leftAccent = 'border-l-2 !border-l-graphite-400'
-    textColor = 'text-graphite-200'
-  }
-
-  const hoverClasses =
-    !isActive && !isEditing
-      ? 'hover:bg-graphite-800 hover:border-graphite-700 cursor-pointer'
-      : 'cursor-default'
+  const textColor =
+    isEditing || isActive ? 'var(--text-card-active)'
+    : isAncestor ? 'var(--text-card-ancestor)'
+    : 'var(--text-card-default)'
 
   return (
-    <div ref={setNodeRef} style={style} className="group animate-card-in relative">
+    <div
+      ref={setNodeRef}
+      style={dndStyle}
+      className={`group relative animate-card-in ${isSomeoneElseEditing ? 'card-dimmed' : ''}`}
+    >
       <div
-        className={`
-          rounded-md border ${bg} ${border} ${leftAccent} ${hoverClasses}
-          transition-all duration-150 ease-out
-        `}
+        data-state={cardState}
+        className="card"
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
       >
@@ -116,48 +108,51 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
         <div
           {...attributes}
           {...listeners}
-          className="flex justify-center pt-1.5 pb-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-20 hover:!opacity-40 transition-opacity duration-150"
+          className="drag-handle"
           onClick={(e) => e.stopPropagation()}
         >
-          <GripHorizontal size={12} className="text-graphite-500" />
+          <GripHorizontal size={12} />
         </div>
 
         {/* Content */}
-        <div className="px-3.5 pt-1 pb-3.5">
+        <div style={{ padding: '0 16px 16px' }}>
           {isEditing ? (
             <textarea
               ref={textareaRef}
               value={node.content}
               placeholder="Write here..."
               rows={1}
-              className="w-full text-[13.5px] leading-[1.65] text-graphite-50 placeholder-graphite-700 bg-transparent resize-none outline-none"
-              onChange={(e) => {
-                updateContent(id, e.target.value)
-                resize()
-              }}
+              className="card-textarea"
+              onChange={(e) => { updateContent(id, e.target.value); resize() }}
               onKeyDown={handleTextareaKey}
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <div className="flex items-start gap-2">
-              <p
-                className={`
-                  flex-1 text-[13.5px] leading-[1.65] whitespace-pre-wrap break-words
-                  min-h-[1.4rem] transition-colors duration-150
-                  ${node.content ? textColor : 'text-graphite-700 italic'}
-                `}
-              >
-                {node.content || '…'}
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+              <p style={{
+                flex: 1,
+                margin: 0,
+                fontSize: '14px',
+                lineHeight: '1.75',
+                letterSpacing: '-0.01em',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                minHeight: '1.5rem',
+                color: node.content ? textColor : 'var(--text-card-empty)',
+                fontStyle: node.content ? 'normal' : 'italic',
+                transition: 'color 180ms ease-out',
+              }}>
+                {node.content || (isActive ? 'double-click or ⌘↵ to edit' : '')}
               </p>
-
-              {/* Children indicator */}
               {hasChildren && (
                 <ChevronRight
-                  size={12}
-                  className={`
-                    shrink-0 mt-1 transition-colors duration-150
-                    ${isActive ? 'text-graphite-400' : isAncestor ? 'text-graphite-600' : 'text-graphite-800 group-hover:text-graphite-600'}
-                  `}
+                  size={11}
+                  style={{
+                    flexShrink: 0,
+                    marginTop: '5px',
+                    color: isActive ? 'var(--text-muted)' : 'var(--text-dim)',
+                    transition: 'color 180ms',
+                  }}
                 />
               )}
             </div>
@@ -168,7 +163,13 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
       {/* Delete button */}
       {(isActive || isAncestor) && !isEditing && (
         <button
-          className="absolute top-2 right-2 p-0.5 rounded opacity-0 group-hover:opacity-40 hover:!opacity-90 hover:text-red-400 text-graphite-500 transition-all duration-150"
+          style={{
+            position: 'absolute', top: '8px', right: '8px',
+            padding: '3px', opacity: 0, color: 'var(--text-muted)',
+            borderRadius: '4px', border: 'none', background: 'transparent',
+            cursor: 'pointer', transition: 'opacity 150ms, color 150ms', lineHeight: 0,
+          }}
+          className="group-hover:!opacity-60 hover:!opacity-100 hover:!text-red-500"
           onClick={(e) => { e.stopPropagation(); removeNode(id) }}
           title="Delete"
         >

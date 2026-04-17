@@ -21,56 +21,62 @@ export function Column({ parentId }: ColumnProps) {
     shallow,
   )
 
-  // Header context: first line of parent card's text
-  const parentContent = useNodeStore((s) =>
-    parentId !== ROOT_ID ? (s.nodes[parentId]?.content ?? '') : null,
-  )
+  const parentLabel = useNodeStore((s) => {
+    if (parentId === ROOT_ID) return null
+    const content = s.nodes[parentId]?.content ?? ''
+    return content.split('\n')[0].trim() || null
+  })
 
   const addRootCard = useNodeStore((s) => s.addRootCard)
   const addSiblingBelow = useNodeStore((s) => s.addSiblingBelow)
   const addFirstChild = useNodeStore((s) => s.addFirstChild)
 
   const { setNodeRef, isOver } = useDroppable({ id: `col-drop-${parentId}` })
-
   const isRootColumn = parentId === ROOT_ID
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (cardIds.length > 0) {
-      addSiblingBelow(cardIds[cardIds.length - 1])
-    } else if (isRootColumn) {
-      addRootCard()
-    } else {
-      addFirstChild(parentId)
-    }
+    if (cardIds.length > 0) addSiblingBelow(cardIds[cardIds.length - 1])
+    else if (isRootColumn) addRootCard()
+    else addFirstChild(parentId)
   }
 
   return (
     <div
-      className={`
-        animate-col-in flex flex-col w-80 shrink-0
-        border-r border-graphite-800
-        transition-colors duration-150
-        ${isOver ? 'bg-graphite-900' : ''}
-      `}
+      className="animate-col-in"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        width: '300px',
+        flexShrink: 0,
+        borderRight: '1px solid var(--border-divider)',
+        background: isOver ? 'var(--card-bg-hover)' : 'transparent',
+        transition: 'background 150ms',
+      }}
     >
       {/* Column header */}
-      <div className="px-4 pt-4 pb-2 shrink-0">
+      <div style={{ padding: '20px 16px 10px', minHeight: '52px', display: 'flex', alignItems: 'flex-end' }}>
         {isRootColumn ? (
-          <span className="text-[10px] text-graphite-700 tracking-[0.15em] uppercase font-medium">
+          <span style={{ fontSize: '10px', color: 'var(--col-header)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 500 }}>
             Document
           </span>
-        ) : (
-          <p className="text-[11px] text-graphite-600 leading-snug truncate">
-            {parentContent || <span className="italic text-graphite-700">Untitled</span>}
+        ) : parentLabel ? (
+          <p style={{
+            margin: 0, fontSize: '11px', color: 'var(--col-header)', lineHeight: 1.4,
+            overflow: 'hidden', display: '-webkit-box',
+            WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+          }}>
+            {parentLabel}
           </p>
+        ) : (
+          <span style={{ fontSize: '11px', color: 'var(--col-empty)', fontStyle: 'italic' }}>Untitled</span>
         )}
       </div>
 
       {/* Cards */}
       <div
         ref={setNodeRef}
-        className="flex-1 overflow-y-auto px-3 pb-4 flex flex-col gap-1.5"
+        style={{ flex: 1, overflowY: 'auto', padding: '0 12px 24px', display: 'flex', flexDirection: 'column', gap: '6px' }}
       >
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
           {cardIds.map((id) => (
@@ -78,30 +84,36 @@ export function Column({ parentId }: ColumnProps) {
               key={id}
               id={id}
               isActive={activePath[activePath.length - 1] === id}
-              isAncestor={
-                activePath.includes(id) && activePath[activePath.length - 1] !== id
-              }
+              isAncestor={activePath.includes(id) && activePath[activePath.length - 1] !== id}
             />
           ))}
         </SortableContext>
 
-        {/* Empty states */}
-        {cardIds.length === 0 && isRootColumn && (
-          <div className="py-8 px-1 flex flex-col gap-2">
-            <p className="text-sm text-graphite-700">Your document is empty.</p>
-            <p className="text-xs text-graphite-800 leading-relaxed">
-              Press <kbd className="font-mono">Enter</kbd> or click below to start.
-            </p>
-          </div>
-        )}
         {cardIds.length === 0 && !isRootColumn && (
-          <p className="text-xs text-graphite-800 italic px-1 py-3">No children yet</p>
+          <p style={{ margin: 0, fontSize: '11px', color: 'var(--col-empty)', fontStyle: 'italic', padding: '12px 4px' }}>
+            No children yet
+          </p>
         )}
 
-        {/* Add card */}
+        {/* Add card button */}
         <button
-          className="flex items-center gap-1.5 px-2 py-1.5 mt-0.5 text-xs text-graphite-700 hover:text-graphite-400 rounded hover:bg-graphite-850 transition-colors duration-150 self-start"
           onClick={handleAdd}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = 'var(--add-btn-hover)'
+            e.currentTarget.style.background = 'var(--add-btn-hover-bg)'
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = 'var(--add-btn)'
+            e.currentTarget.style.background = 'transparent'
+          }}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '6px',
+            padding: '6px 8px', marginTop: '4px',
+            fontSize: '11px', color: 'var(--add-btn)',
+            background: 'transparent', border: 'none', borderRadius: '6px',
+            cursor: 'pointer', alignSelf: 'flex-start',
+            transition: 'color 150ms, background 150ms',
+          }}
         >
           <Plus size={11} />
           Add card

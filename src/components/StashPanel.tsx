@@ -10,46 +10,80 @@ export function StashPanel() {
   const { setNodeRef, isOver } = useDroppable({ id: 'stash-drop-zone' })
 
   return (
-    <div className="w-56 flex flex-col border-l border-graphite-700 bg-graphite-900 shrink-0">
-      <div className="flex items-center gap-2 px-3 py-3 border-b border-graphite-700">
-        <Archive size={12} className="text-graphite-400" />
-        <span className="text-xs font-medium text-graphite-300 tracking-widest uppercase">
+    <div style={{
+      width: '220px', flexShrink: 0, display: 'flex', flexDirection: 'column',
+      borderLeft: '1px solid var(--border-divider)',
+      background: 'var(--bg-header)',
+      transition: 'background 280ms',
+    }}>
+      {/* Header */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: '7px',
+        padding: '10px 14px', borderBottom: '1px solid var(--border-divider)',
+      }}>
+        <Archive size={11} style={{ color: 'var(--text-muted)' }} />
+        <span style={{ fontSize: '10px', color: 'var(--text-muted)', letterSpacing: '0.15em', textTransform: 'uppercase', fontWeight: 500 }}>
           Stash
         </span>
         {stash.length > 0 && (
-          <span className="ml-auto text-xs text-graphite-600">{stash.length}</span>
+          <span style={{ marginLeft: 'auto', fontSize: '10px', color: 'var(--text-dim)' }}>
+            {stash.length}
+          </span>
         )}
       </div>
 
+      {/* Drop zone */}
       <div
         ref={setNodeRef}
-        className={`flex-1 p-2 overflow-y-auto transition-colors ${
-          isOver ? 'bg-graphite-800' : ''
-        }`}
+        style={{
+          flex: 1, padding: '8px', overflowY: 'auto',
+          background: isOver ? 'var(--accent-subtle)' : 'transparent',
+          transition: 'background 150ms',
+        }}
       >
         {stash.length === 0 ? (
-          <p className="text-xs text-graphite-700 italic text-center mt-8 px-2 leading-relaxed">
-            Drag cards here to incubate ideas without deleting them
+          <p style={{
+            fontSize: '11px', color: 'var(--col-empty)', fontStyle: 'italic',
+            textAlign: 'center', marginTop: '32px', lineHeight: 1.6, padding: '0 8px',
+          }}>
+            Drag cards here to incubate ideas
           </p>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {stash.map((id) => {
               const node = nodes[id]
               if (!node) return null
               return (
                 <div
                   key={id}
-                  className="group flex items-start gap-1.5 rounded px-2 py-2 bg-graphite-800 border border-graphite-700 hover:border-graphite-600 transition-colors"
+                  className="group"
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: '6px',
+                    padding: '8px 10px', borderRadius: '8px',
+                    border: '1px solid var(--card-border)',
+                    background: 'var(--card-bg)',
+                    boxShadow: 'var(--card-shadow)',
+                  }}
                 >
-                  <p className="flex-1 text-xs text-graphite-300 leading-relaxed line-clamp-4 break-words">
-                    {node.content || (
-                      <em className="text-graphite-600">empty card</em>
-                    )}
+                  <p style={{
+                    flex: 1, margin: 0, fontSize: '12px',
+                    color: node.content ? 'var(--text-secondary)' : 'var(--text-dim)',
+                    lineHeight: 1.5, wordBreak: 'break-word',
+                    display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                    fontStyle: node.content ? 'normal' : 'italic',
+                  }}>
+                    {node.content || 'empty card'}
                   </p>
                   <button
-                    className="shrink-0 mt-0.5 opacity-0 group-hover:opacity-60 hover:!opacity-100 text-graphite-300 transition-opacity"
                     onClick={() => unstashNode(id)}
                     title="Return to document"
+                    style={{
+                      flexShrink: 0, marginTop: '2px', padding: '2px',
+                      background: 'transparent', border: 'none', borderRadius: '4px',
+                      cursor: 'pointer', color: 'var(--text-dim)',
+                      opacity: 0, transition: 'opacity 150ms, color 150ms', lineHeight: 0,
+                    }}
+                    className="group-hover:!opacity-60 hover:!opacity-100 hover:!text-blue-500"
                   >
                     <CornerUpLeft size={11} />
                   </button>
