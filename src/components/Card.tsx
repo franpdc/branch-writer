@@ -1,7 +1,7 @@
 import { useRef, useEffect, useCallback } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Trash2, ChevronRight, PanelRight } from 'lucide-react'
+import { Trash2, ChevronRight, PanelRight, AlignLeft } from 'lucide-react'
 import { useNodeStore, type NodeId, ROOT_ID } from '../store/useNodeStore'
 
 interface CardProps {
@@ -192,15 +192,12 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
             </div>
           )}
 
-          {/* Body indicator dot — appears only when body has content */}
+          {/* Body indicator — fixed, never changes with selection */}
           {hasBody && !isEditing && (
-            <div style={{
-              width: '5px', height: '5px', borderRadius: '50%',
-              background: 'var(--accent)',
-              opacity: 0.5,
-              alignSelf: 'flex-end',
-              flexShrink: 0,
-            }} />
+            <AlignLeft
+              size={10}
+              style={{ color: 'var(--text-muted)', opacity: 0.5, alignSelf: 'flex-end', flexShrink: 0 }}
+            />
           )}
         </div>
       </div>
