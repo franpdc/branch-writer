@@ -26,6 +26,10 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
   const hasChildren = useNodeStore((s) =>
     Object.values(s.nodes).some((n) => n.parentId === id),
   )
+  const hasBody = useNodeStore((s) => {
+    const body = s.nodes[id]?.body ?? ''
+    return body.replace(/<[^>]*>/g, '').trim().length > 0
+  })
 
   const isEditing = editingId === id
   const isSidebarOpen = sidebarNodeId === id
@@ -67,7 +71,10 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!isEditing) setActive(id)
+    if (!isEditing) {
+      setActive(id)
+      if (sidebarNodeId) setSidebar(id)
+    }
   }
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -143,7 +150,7 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
         {...attributes}
         {...(isEditing ? {} : listeners)}
       >
-        <div style={{ padding: '10px 14px 12px' }}>
+        <div style={{ padding: '10px 14px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
           {isEditing ? (
             <textarea
               ref={textareaRef}
@@ -183,6 +190,17 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
                 />
               )}
             </div>
+          )}
+
+          {/* Body indicator dot */}
+          {hasBody && !isEditing && (
+            <div style={{
+              width: '5px', height: '5px', borderRadius: '50%',
+              background: isActive || isSidebarOpen ? 'var(--accent)' : 'var(--text-dim)',
+              alignSelf: 'flex-end',
+              transition: 'background 100ms',
+              flexShrink: 0,
+            }} />
           )}
         </div>
       </div>
