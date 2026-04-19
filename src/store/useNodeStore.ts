@@ -1,11 +1,13 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { nanoid } from '../utils/nanoid'
 
 export type NodeId = string
 
 export interface BranchNode {
   id: NodeId
-  content: string
+  content: string   // title
+  body: string      // rich text HTML
   parentId: NodeId | null
   order: number
 }
@@ -40,11 +42,16 @@ interface NodeStore {
   stash: NodeId[]
   activePath: NodeId[]
   editingId: NodeId | null
+  sidebarNodeId: NodeId | null
+  dragState: { activeId: string | null; overId: string | null }
 
   getChildren: (parentId: NodeId | null) => BranchNode[]
 
   setActive: (id: NodeId | null) => void
   setEditing: (id: NodeId | null) => void
+  activateAndEdit: (id: NodeId) => void
+  setSidebar: (id: NodeId | null) => void
+  setDragState: (s: { activeId: string | null; overId: string | null }) => void
 
   addRootCard: () => void
   addSiblingBelow: (id: NodeId) => void
@@ -52,6 +59,7 @@ interface NodeStore {
   addFirstChild: (id: NodeId) => void
 
   updateContent: (id: NodeId, content: string) => void
+  updateBody: (id: NodeId, body: string) => void
   removeNode: (id: NodeId) => void
   reorderSiblings: (parentId: NodeId | null, orderedIds: NodeId[]) => void
   moveNode: (id: NodeId, newParentId: NodeId | null, newOrder: number) => void
@@ -60,21 +68,38 @@ interface NodeStore {
   unstashNode: (id: NodeId) => void
 }
 
-export const useNodeStore = create<NodeStore>((set, get) => ({
+export const useNodeStore = create<NodeStore>()(
+  persist(
+    (set, get) => ({
   nodes: {},
   stash: [],
   activePath: [],
   editingId: null,
+  sidebarNodeId: null,
+  dragState: { activeId: null, overId: null },
 
   getChildren: (parentId) => childrenOf(get().nodes, parentId),
 
   setActive: (id) => {
-    if (!id) { set({ activePath: [], editingId: null }); return }
+    if (!id) { set({ activePath: [], editingId: null, sidebarNodeId: null }); return }
     const path = buildPath(get().nodes, id)
     set({ activePath: path, editingId: null })
   },
 
   setEditing: (id) => set({ editingId: id }),
+
+  activateAndEdit: (id) => {
+    const path = buildPath(get().nodes, id)
+    set({ activePath: path, editingId: id, sidebarNodeId: id })
+  },
+
+  setSidebar: (id) => {
+    if (!id) { set({ sidebarNodeId: null }); return }
+    const path = buildPath(get().nodes, id)
+    set({ activePath: path, sidebarNodeId: id, editingId: null })
+  },
+
+  setDragState: (dragState) => set({ dragState }),
 
   addRootCard: () => {
     const { nodes } = get()
@@ -83,9 +108,9 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
     const maxOrder = topLevel.reduce((m, c) => Math.max(m, c.order), -1)
     const updated: NodeMap = {
       ...nodes,
-      [newId]: { id: newId, content: '', parentId: ROOT_ID, order: maxOrder + 1 },
+      [newId]: { id: newId, content: '', body: '', parentId: ROOT_ID, order: maxOrder + 1 },
     }
-    set({ nodes: updated, activePath: [newId], editingId: newId })
+    set({ nodes: updated, activePath: [newId], editingId: newId, sidebarNodeId: null })
   },
 
   addSiblingBelow: (id) => {
@@ -97,9 +122,9 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
     childrenOf(nodes, node.parentId).forEach((s) => {
       if (s.order > node.order) updated[s.id] = { ...s, order: s.order + 1 }
     })
-    updated[newId] = { id: newId, content: '', parentId: node.parentId, order: node.order + 1 }
+    updated[newId] = { id: newId, content: '', body: '', parentId: node.parentId, order: node.order + 1 }
     const path = buildPath(updated, newId)
-    set({ nodes: updated, activePath: path, editingId: newId })
+    set({ nodes: updated, activePath: path, editingId: newId, sidebarNodeId: null })
   },
 
   addSiblingAbove: (id) => {
@@ -111,9 +136,9 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
     childrenOf(nodes, node.parentId).forEach((s) => {
       if (s.order >= node.order) updated[s.id] = { ...s, order: s.order + 1 }
     })
-    updated[newId] = { id: newId, content: '', parentId: node.parentId, order: node.order }
+    updated[newId] = { id: newId, content: '', body: '', parentId: node.parentId, order: node.order }
     const path = buildPath(updated, newId)
-    set({ nodes: updated, activePath: path, editingId: newId })
+    set({ nodes: updated, activePath: path, editingId: newId, sidebarNodeId: null })
   },
 
   addFirstChild: (id) => {
@@ -123,15 +148,20 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
     const maxOrder = children.reduce((m, c) => Math.max(m, c.order), -1)
     const updated: NodeMap = {
       ...nodes,
-      [newId]: { id: newId, content: '', parentId: id, order: maxOrder + 1 },
+      [newId]: { id: newId, content: '', body: '', parentId: id, order: maxOrder + 1 },
     }
     const path = buildPath(updated, newId)
-    set({ nodes: updated, activePath: path, editingId: newId })
+    set({ nodes: updated, activePath: path, editingId: newId, sidebarNodeId: null })
   },
 
   updateContent: (id, content) =>
     set((state) => ({
       nodes: { ...state.nodes, [id]: { ...state.nodes[id], content } },
+    })),
+
+  updateBody: (id, body) =>
+    set((state) => ({
+      nodes: { ...state.nodes, [id]: { ...state.nodes[id], body } },
     })),
 
   removeNode: (id) => {
@@ -144,7 +174,8 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
         if (!toRemove.has(n.id)) updated[n.id] = n
       })
       const newPath = state.activePath.some((pid) => toRemove.has(pid)) ? [] : state.activePath
-      return { nodes: updated, activePath: newPath, editingId: null }
+      const newSidebar = state.sidebarNodeId && toRemove.has(state.sidebarNodeId) ? null : state.sidebarNodeId
+      return { nodes: updated, activePath: newPath, editingId: null, sidebarNodeId: newSidebar }
     })
   },
 
@@ -191,6 +222,7 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
         stash: state.stash.includes(id) ? state.stash : [...state.stash, id],
         activePath: newPath,
         editingId: null,
+        sidebarNodeId: state.sidebarNodeId === id ? null : state.sidebarNodeId,
       }
     })
   },
@@ -208,4 +240,10 @@ export const useNodeStore = create<NodeStore>((set, get) => ({
       return { nodes: updated, stash: state.stash.filter((s) => s !== id) }
     })
   },
-}))
+    }),
+    {
+      name: 'branchwriter-store',
+      partialize: (state) => ({ nodes: state.nodes, stash: state.stash }),
+    },
+  ),
+)

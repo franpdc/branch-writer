@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Plus } from 'lucide-react'
@@ -30,6 +31,7 @@ export function Column({ parentId }: ColumnProps) {
   const addRootCard = useNodeStore((s) => s.addRootCard)
   const addSiblingBelow = useNodeStore((s) => s.addSiblingBelow)
   const addFirstChild = useNodeStore((s) => s.addFirstChild)
+  const dragState = useNodeStore((s) => s.dragState)
 
   const { setNodeRef, isOver } = useDroppable({ id: `col-drop-${parentId}` })
   const isRootColumn = parentId === ROOT_ID
@@ -80,12 +82,16 @@ export function Column({ parentId }: ColumnProps) {
       >
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
           {cardIds.map((id) => (
-            <Card
-              key={id}
-              id={id}
-              isActive={activePath[activePath.length - 1] === id}
-              isAncestor={activePath.includes(id) && activePath[activePath.length - 1] !== id}
-            />
+            <Fragment key={id}>
+              {dragState.activeId && dragState.overId === id && dragState.activeId !== id && (
+                <div className="drop-indicator" />
+              )}
+              <Card
+                id={id}
+                isActive={activePath[activePath.length - 1] === id}
+                isAncestor={activePath.includes(id) && activePath[activePath.length - 1] !== id}
+              />
+            </Fragment>
           ))}
         </SortableContext>
 
@@ -97,6 +103,7 @@ export function Column({ parentId }: ColumnProps) {
 
         {/* Add card button */}
         <button
+          data-no-deselect="true"
           onClick={handleAdd}
           onMouseEnter={(e) => {
             e.currentTarget.style.color = 'var(--add-btn-hover)'

@@ -1,7 +1,7 @@
 import { useRef, useEffect, useCallback } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripHorizontal, X, ChevronRight } from 'lucide-react'
+import { Trash2, ChevronRight, PanelRight } from 'lucide-react'
 import { useNodeStore, type NodeId, ROOT_ID } from '../store/useNodeStore'
 
 interface CardProps {
@@ -15,20 +15,24 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
 
   const node = useNodeStore((s) => s.nodes[id])
   const editingId = useNodeStore((s) => s.editingId)
+  const sidebarNodeId = useNodeStore((s) => s.sidebarNodeId)
   const setActive = useNodeStore((s) => s.setActive)
   const setEditing = useNodeStore((s) => s.setEditing)
+  const setSidebar = useNodeStore((s) => s.setSidebar)
   const updateContent = useNodeStore((s) => s.updateContent)
   const removeNode = useNodeStore((s) => s.removeNode)
+  const addSiblingBelow = useNodeStore((s) => s.addSiblingBelow)
   const hasChildren = useNodeStore((s) =>
     Object.values(s.nodes).some((n) => n.parentId === id),
   )
 
   const isEditing = editingId === id
+  const isSidebarOpen = sidebarNodeId === id
   const isSomeoneElseEditing = !!editingId && !isEditing
 
   const cardState: 'editing' | 'active' | 'ancestor' | 'default' = isEditing
     ? 'editing'
-    : isActive
+    : isActive || isSidebarOpen
     ? 'active'
     : isAncestor
     ? 'ancestor'
@@ -73,9 +77,14 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
 
   const handleTextareaKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const isMod = e.ctrlKey || e.metaKey
-    if ((isMod && e.key === 'Enter') || e.key === 'Escape') {
+    if (e.key === 'Escape' || (isMod && e.key === 'Enter')) {
       e.preventDefault()
       setEditing(null)
+      return
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      addSiblingBelow(id)
       return
     }
     if (e.shiftKey && e.key === 'Tab') {
@@ -88,39 +97,34 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
   if (!node) return null
 
   const textColor =
-    isEditing || isActive ? 'var(--text-card-active)'
-    : isAncestor ? 'var(--text-card-ancestor)'
-    : 'var(--text-card-default)'
+    isEditing || isActive || isSidebarOpen
+      ? 'var(--text-card-active)'
+      : isAncestor
+      ? 'var(--text-card-ancestor)'
+      : 'var(--text-card-default)'
 
   return (
     <div
       ref={setNodeRef}
       style={dndStyle}
+      data-no-deselect="true"
       className={`group relative animate-card-in ${isSomeoneElseEditing ? 'card-dimmed' : ''}`}
     >
+      {/* Whole card is the drag target — listeners disabled while editing */}
       <div
         data-state={cardState}
         className="card"
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
+        {...attributes}
+        {...(isEditing ? {} : listeners)}
       >
-        {/* Drag handle */}
-        <div
-          {...attributes}
-          {...listeners}
-          className="drag-handle"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <GripHorizontal size={12} />
-        </div>
-
-        {/* Content */}
-        <div style={{ padding: '0 16px 16px' }}>
+        <div style={{ padding: '10px 14px 12px' }}>
           {isEditing ? (
             <textarea
               ref={textareaRef}
               value={node.content}
-              placeholder="Write here..."
+              placeholder="Title..."
               rows={1}
               className="card-textarea"
               onChange={(e) => { updateContent(id, e.target.value); resize() }}
@@ -132,26 +136,25 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
               <p style={{
                 flex: 1,
                 margin: 0,
-                fontSize: '14px',
-                lineHeight: '1.75',
+                fontSize: '13px',
+                lineHeight: '1.5',
                 letterSpacing: '-0.01em',
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
-                minHeight: '1.5rem',
                 color: node.content ? textColor : 'var(--text-card-empty)',
                 fontStyle: node.content ? 'normal' : 'italic',
-                transition: 'color 180ms ease-out',
+                transition: 'color 100ms ease-out',
               }}>
-                {node.content || (isActive ? 'double-click or ⌘↵ to edit' : '')}
+                {node.content || (isActive || isSidebarOpen ? 'double-click to name…' : '')}
               </p>
               {hasChildren && (
                 <ChevronRight
                   size={11}
                   style={{
                     flexShrink: 0,
-                    marginTop: '5px',
-                    color: isActive ? 'var(--text-muted)' : 'var(--text-dim)',
-                    transition: 'color 180ms',
+                    marginTop: '3px',
+                    color: isActive || isSidebarOpen ? 'var(--text-muted)' : 'var(--text-dim)',
+                    transition: 'color 100ms',
                   }}
                 />
               )}
@@ -160,21 +163,27 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
         </div>
       </div>
 
-      {/* Delete button */}
-      {(isActive || isAncestor) && !isEditing && (
-        <button
-          style={{
-            position: 'absolute', top: '8px', right: '8px',
-            padding: '3px', opacity: 0, color: 'var(--text-muted)',
-            borderRadius: '4px', border: 'none', background: 'transparent',
-            cursor: 'pointer', transition: 'opacity 150ms, color 150ms', lineHeight: 0,
-          }}
-          className="group-hover:!opacity-60 hover:!opacity-100 hover:!text-red-500"
-          onClick={(e) => { e.stopPropagation(); removeNode(id) }}
-          title="Delete"
+      {/* Action buttons — shown on group hover */}
+      {!isEditing && (
+        <div
+          className="card-actions"
+          style={{ position: 'absolute', top: '6px', right: '6px', display: 'flex', gap: '2px' }}
         >
-          <X size={10} />
-        </button>
+          <button
+            className="card-action-btn"
+            onClick={(e) => { e.stopPropagation(); setSidebar(id) }}
+            title="Open note"
+          >
+            <PanelRight size={12} />
+          </button>
+          <button
+            className="card-action-btn card-action-btn--delete"
+            onClick={(e) => { e.stopPropagation(); removeNode(id) }}
+            title="Delete"
+          >
+            <Trash2 size={12} />
+          </button>
+        </div>
       )}
     </div>
   )

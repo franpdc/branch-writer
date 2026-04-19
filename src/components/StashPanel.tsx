@@ -10,12 +10,15 @@ export function StashPanel() {
   const { setNodeRef, isOver } = useDroppable({ id: 'stash-drop-zone' })
 
   return (
-    <div style={{
-      width: '220px', flexShrink: 0, display: 'flex', flexDirection: 'column',
-      borderLeft: '1px solid var(--border-divider)',
-      background: 'var(--bg-header)',
-      transition: 'background 280ms',
-    }}>
+    <div
+      data-no-deselect="true"
+      style={{
+        width: '220px', flexShrink: 0, display: 'flex', flexDirection: 'column',
+        borderLeft: '1px solid var(--border-divider)',
+        background: 'var(--bg-header)',
+        transition: 'background 280ms',
+      }}
+    >
       {/* Header */}
       <div style={{
         display: 'flex', alignItems: 'center', gap: '7px',

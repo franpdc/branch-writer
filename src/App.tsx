@@ -1,10 +1,13 @@
 import { useEffect, useCallback, useRef, useState } from 'react'
 import {
   DndContext,
+  DragOverlay,
   closestCenter,
   PointerSensor,
   useSensor,
   useSensors,
+  type DragStartEvent,
+  type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { AlignLeft, Archive, Sun, Moon, GitBranch } from 'lucide-react'
@@ -12,6 +15,7 @@ import { useNodeStore, ROOT_ID } from './store/useNodeStore'
 import { Column } from './components/Column'
 import { StashPanel } from './components/StashPanel'
 import { LinearView } from './components/LinearView'
+import { EditorSidebar } from './components/EditorSidebar'
 
 // ── Theme ──────────────────────────────────────────────────
 type Theme = 'light' | 'dark'
@@ -79,7 +83,7 @@ function WelcomeScreen({ onAdd }: { onAdd: () => void }) {
 
       {/* Primary action */}
       <button
-        onClick={onAdd}
+        onClick={(e) => { e.stopPropagation(); onAdd() }}
         onMouseEnter={(e) => {
           e.currentTarget.style.background = 'var(--accent)'
           e.currentTarget.style.color = '#fff'
@@ -128,15 +132,44 @@ export default function App() {
     Object.values(s.nodes).some((n) => n.parentId === ROOT_ID),
   )
 
+  const sidebarNodeId = useNodeStore((s) => s.sidebarNodeId)
   const setActive = useNodeStore((s) => s.setActive)
   const setEditing = useNodeStore((s) => s.setEditing)
+  const setSidebar = useNodeStore((s) => s.setSidebar)
   const addSiblingBelow = useNodeStore((s) => s.addSiblingBelow)
   const addSiblingAbove = useNodeStore((s) => s.addSiblingAbove)
   const addFirstChild = useNodeStore((s) => s.addFirstChild)
   const addRootCard = useNodeStore((s) => s.addRootCard)
   const getChildren = useNodeStore((s) => s.getChildren)
+  const removeNode = useNodeStore((s) => s.removeNode)
   const reorderSiblings = useNodeStore((s) => s.reorderSiblings)
   const stashNode = useNodeStore((s) => s.stashNode)
+  const setDragState = useNodeStore((s) => s.setDragState)
+
+  const [dragActiveId, setDragActiveId] = useState<string | null>(null)
+
+  // Always-fresh ref for editingId — avoids stale closures in event handlers
+  const editingIdRef = useRef(editingId)
+  useEffect(() => { editingIdRef.current = editingId }, [editingId])
+
+  // Deselect when pressing on empty canvas space.
+  // Uses mousedown (not click) so it fires before React's synthetic events
+  // and is unaffected by stopPropagation in card handlers.
+  // data-no-deselect guards cards, sidebar, and stash panel.
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      if (
+        target.closest('[data-no-deselect]') ||
+        target.closest('header') ||
+        target.closest('footer')
+      ) return
+      setSidebar(null)
+      setActive(null)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [setActive, setSidebar])
 
   // Column 0 = ROOT_ID, column k = activePath[k-1]
   const columnParents = [ROOT_ID, ...activePath]
@@ -187,7 +220,7 @@ export default function App() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (target.tagName === 'TEXTAREA') return
+      if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable) return
       const isMod = e.ctrlKey || e.metaKey
 
       if (activeId) {
@@ -199,22 +232,39 @@ export default function App() {
         else if (!isMod && e.key === 'ArrowDown') { e.preventDefault(); navigateNext() }
         else if (!isMod && e.key === 'ArrowLeft') { e.preventDefault(); navigateLeft() }
         else if (!isMod && e.key === 'ArrowRight') { e.preventDefault(); navigateRight() }
+        else if (!isMod && e.key === 'Enter') { e.preventDefault(); setSidebar(activeId) }
+        else if (!isMod && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); removeNode(activeId) }
         else if (e.shiftKey && e.key === 'Tab') { e.preventDefault(); navigateLeft() }
-        else if (e.key === 'Escape') setActive(null)
+        else if (e.key === 'Escape') { setSidebar(null); setActive(null) }
       } else {
-        if (e.key === 'Enter') { e.preventDefault(); addRootCard() }
+        if (!isMod && e.key === 'Enter') { e.preventDefault(); addRootCard() }
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [
-    editingId, activeId, addSiblingBelow, addSiblingAbove, addFirstChild,
-    addRootCard, setEditing, setActive, navigatePrev, navigateNext, navigateLeft, navigateRight,
+    activeId, addSiblingBelow, addSiblingAbove, addFirstChild,
+    addRootCard, setEditing, setActive, setSidebar, removeNode, navigatePrev, navigateNext, navigateLeft, navigateRight,
   ])
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
+  const handleDragStart = (event: DragStartEvent) => {
+    const id = String(event.active.id)
+    setDragActiveId(id)
+    setDragState({ activeId: id, overId: null })
+  }
+
+  const handleDragOver = (event: DragOverEvent) => {
+    setDragState({
+      activeId: String(event.active.id),
+      overId: event.over ? String(event.over.id) : null,
+    })
+  }
+
   const handleDragEnd = (event: DragEndEvent) => {
+    setDragActiveId(null)
+    setDragState({ activeId: null, overId: null })
     const { active, over } = event
     if (!over || active.id === over.id) return
     if (over.id === 'stash-drop-zone') { stashNode(String(active.id)); return }
@@ -244,11 +294,14 @@ export default function App() {
   })
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <div
-        style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: 'var(--bg-page)' }}
-        onClick={() => { if (!editingId) setActive(null) }}
-      >
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragEnd={handleDragEnd}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: 'var(--bg-page)' }}>
         {/* ── Header ─────────────────────────────────── */}
         <header
           style={{
@@ -308,7 +361,6 @@ export default function App() {
               <div
                 ref={columnsRef}
                 style={{ flex: 1, overflowX: 'auto', overflowY: 'hidden', display: 'flex' }}
-                onClick={(e) => { if (e.target === e.currentTarget && !editingId) setActive(null) }}
               >
                 {/* Inner wrapper: auto-centers via margin: auto */}
                 <div style={{
@@ -325,6 +377,12 @@ export default function App() {
               </div>
 
               {stashOpen && <StashPanel />}
+              {sidebarNodeId && (
+                <EditorSidebar
+                  nodeId={sidebarNodeId}
+                  onClose={() => setSidebar(null)}
+                />
+              )}
             </div>
 
             {/* ── Footer ───────────────────────────── */}
@@ -338,8 +396,8 @@ export default function App() {
               onClick={(e) => e.stopPropagation()}
             >
               {[
-                ['⌘↓', 'sibling'], ['⌘↑', 'above'], ['⌘→', 'child'],
-                ['⌘↵', 'edit'], ['⇧Tab', 'up'], ['↑↓←→', 'navigate'],
+                ['↑↓←→', 'navigate'], ['↵', 'expand'], ['⌫', 'delete'],
+                ['⌘↓', 'sibling'], ['⌘↑', 'above'], ['⌘→', 'child'], ['⌘↵', 'edit'],
               ].map(([key, label]) => (
                 <span key={key} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', color: 'var(--text-dim)' }}>
                   <kbd style={{ fontFamily: 'monospace', color: 'var(--col-header)' }}>{key}</kbd>
@@ -352,6 +410,29 @@ export default function App() {
       </div>
 
       {showLinear && <LinearView onClose={() => setShowLinear(false)} />}
+
+      <DragOverlay dropAnimation={null}>
+        {dragActiveId && nodes[dragActiveId] ? (
+          <div style={{
+            borderRadius: '10px',
+            border: '1px solid var(--card-border-active)',
+            background: 'var(--card-bg-editing)',
+            boxShadow: '0 8px 32px rgba(0,0,0,.4)',
+            padding: '10px 16px',
+            opacity: 0.9,
+            cursor: 'grabbing',
+            width: '276px',
+          }}>
+            <p style={{
+              margin: 0, fontSize: '14px', lineHeight: '1.75',
+              letterSpacing: '-0.01em', color: 'var(--text-card-active)',
+              whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+            }}>
+              {nodes[dragActiveId].content || 'empty card'}
+            </p>
+          </div>
+        ) : null}
+      </DragOverlay>
     </DndContext>
   )
 }
