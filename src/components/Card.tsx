@@ -192,13 +192,13 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
             </div>
           )}
 
-          {/* Body indicator dot */}
+          {/* Body indicator dot — appears only when body has content */}
           {hasBody && !isEditing && (
             <div style={{
               width: '5px', height: '5px', borderRadius: '50%',
-              background: isActive || isSidebarOpen ? 'var(--accent)' : 'var(--text-dim)',
+              background: 'var(--accent)',
+              opacity: 0.5,
               alignSelf: 'flex-end',
-              transition: 'background 100ms',
               flexShrink: 0,
             }} />
           )}
