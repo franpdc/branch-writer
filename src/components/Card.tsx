@@ -14,6 +14,7 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const node = useNodeStore((s) => s.nodes[id])
+  const nodes = useNodeStore((s) => s.nodes)
   const editingId = useNodeStore((s) => s.editingId)
   const sidebarNodeId = useNodeStore((s) => s.sidebarNodeId)
   const setActive = useNodeStore((s) => s.setActive)
@@ -75,6 +76,13 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
     setEditing(id)
   }
 
+  const siblings = node
+    ? Object.values(nodes)
+        .filter((n) => n.parentId === node.parentId)
+        .sort((a, b) => a.order - b.order)
+    : []
+  const myIndex = siblings.findIndex((s) => s.id === id)
+
   const handleTextareaKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const isMod = e.ctrlKey || e.metaKey
     if (e.key === 'Escape' || (isMod && e.key === 'Enter')) {
@@ -85,6 +93,22 @@ export function Card({ id, isActive, isAncestor }: CardProps) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       addSiblingBelow(id)
+      return
+    }
+    if (e.key === 'ArrowUp' && !isMod && !e.shiftKey) {
+      if (myIndex > 0) {
+        e.preventDefault()
+        setEditing(null)
+        setActive(siblings[myIndex - 1].id)
+      }
+      return
+    }
+    if (e.key === 'ArrowDown' && !isMod && !e.shiftKey) {
+      if (myIndex < siblings.length - 1) {
+        e.preventDefault()
+        setEditing(null)
+        setActive(siblings[myIndex + 1].id)
+      }
       return
     }
     if (e.shiftKey && e.key === 'Tab') {
