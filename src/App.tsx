@@ -10,10 +10,11 @@ import {
   type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { AlignLeft, Archive, Sun, Moon, GitBranch } from 'lucide-react'
+import { AlignLeft, Archive, Sun, Moon, GitBranch, Trash2 } from 'lucide-react'
 import { useNodeStore, ROOT_ID } from './store/useNodeStore'
 import { Column } from './components/Column'
 import { StashPanel } from './components/StashPanel'
+import { TrashPanel } from './components/TrashPanel'
 import { LinearView } from './components/LinearView'
 import { EditorSidebar } from './components/EditorSidebar'
 
@@ -122,6 +123,7 @@ function WelcomeScreen({ onAdd }: { onAdd: () => void }) {
 export default function App() {
   const [showLinear, setShowLinear] = useState(false)
   const [stashOpen, setStashOpen] = useState(false)
+  const [trashOpen, setTrashOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
   const { theme, toggle: toggleTheme } = useTheme()
 
@@ -143,6 +145,7 @@ export default function App() {
   const getChildren = useNodeStore((s) => s.getChildren)
   const removeNode = useNodeStore((s) => s.removeNode)
   const reorderSiblings = useNodeStore((s) => s.reorderSiblings)
+  const moveNode = useNodeStore((s) => s.moveNode)
   const stashNode = useNodeStore((s) => s.stashNode)
   const setDragState = useNodeStore((s) => s.setDragState)
 
@@ -165,7 +168,7 @@ export default function App() {
         target.closest('footer')
       ) return
       setSidebar(null)
-      setActive(null)
+      setEditing(null)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
@@ -268,19 +271,41 @@ export default function App() {
     const { active, over } = event
     if (!over || active.id === over.id) return
     if (over.id === 'stash-drop-zone') { stashNode(String(active.id)); return }
+
     const activeNode = nodes[String(active.id)]
+    if (!activeNode) return
+
+    // Dropped onto a column's empty drop zone
+    if (String(over.id).startsWith('col-drop-')) {
+      const targetParentId = String(over.id).replace('col-drop-', '')
+      if (activeNode.parentId === targetParentId) return
+      const colChildren = Object.values(nodes)
+        .filter((n) => n.parentId === targetParentId)
+        .sort((a, b) => a.order - b.order)
+      const newOrder = colChildren.length > 0 ? colChildren[colChildren.length - 1].order + 1 : 0
+      moveNode(String(active.id), targetParentId, newOrder)
+      return
+    }
+
     const overNode = nodes[String(over.id)]
-    if (!activeNode || !overNode || activeNode.parentId !== overNode.parentId) return
-    const siblings = Object.values(nodes)
-      .filter((n) => n.parentId === activeNode.parentId)
-      .sort((a, b) => a.order - b.order)
-    const oldIdx = siblings.findIndex((s) => s.id === active.id)
-    const newIdx = siblings.findIndex((s) => s.id === over.id)
-    if (oldIdx === -1 || newIdx === -1) return
-    const reordered = [...siblings]
-    reordered.splice(oldIdx, 1)
-    reordered.splice(newIdx, 0, siblings[oldIdx])
-    reorderSiblings(activeNode.parentId, reordered.map((s) => s.id))
+    if (!overNode) return
+
+    if (activeNode.parentId === overNode.parentId) {
+      // Same column: reorder
+      const siblings = Object.values(nodes)
+        .filter((n) => n.parentId === activeNode.parentId)
+        .sort((a, b) => a.order - b.order)
+      const oldIdx = siblings.findIndex((s) => s.id === active.id)
+      const newIdx = siblings.findIndex((s) => s.id === over.id)
+      if (oldIdx === -1 || newIdx === -1) return
+      const reordered = [...siblings]
+      reordered.splice(oldIdx, 1)
+      reordered.splice(newIdx, 0, siblings[oldIdx])
+      reorderSiblings(activeNode.parentId, reordered.map((s) => s.id))
+    } else {
+      // Cross-column: move to over node's parent at over node's position
+      moveNode(String(active.id), overNode.parentId, overNode.order)
+    }
   }
 
   // ── Shared button style helper ─────────────────────────
@@ -348,6 +373,15 @@ export default function App() {
             >
               <Archive size={11} /> Stash
             </button>
+
+            <button
+              onClick={() => setTrashOpen((v) => !v)}
+              style={headerBtn(trashOpen)}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--border-divider)'; e.currentTarget.style.color = 'var(--text-secondary)' }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = trashOpen ? 'var(--border-divider)' : 'transparent'; e.currentTarget.style.color = trashOpen ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+            >
+              <Trash2 size={11} /> Trash
+            </button>
           </div>
         </header>
 
@@ -370,13 +404,20 @@ export default function App() {
                   margin: '0 auto',
                   minWidth: 'max-content',
                 }}>
-                  {columnParents.map((parentId) => (
-                    <Column key={`col-${parentId}`} parentId={parentId} />
+                  {columnParents.map((parentId, idx) => (
+                    <Column
+                      key={`col-${parentId}`}
+                      parentId={parentId}
+                      onClose={idx > 0
+                        ? () => idx === 1 ? setActive(null) : setActive(activePath[idx - 2])
+                        : undefined}
+                    />
                   ))}
                 </div>
               </div>
 
               {stashOpen && <StashPanel />}
+              {trashOpen && <TrashPanel onClose={() => setTrashOpen(false)} />}
               {sidebarNodeId && (
                 <EditorSidebar
                   nodeId={sidebarNodeId}

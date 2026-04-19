@@ -10,6 +10,8 @@ export interface BranchNode {
   body: string      // rich text HTML
   parentId: NodeId | null
   order: number
+  _trashParentId?: NodeId | null
+  _trashOrder?: number
 }
 
 export type NodeMap = Record<NodeId, BranchNode>
@@ -40,6 +42,7 @@ function buildPath(nodes: NodeMap, id: NodeId): NodeId[] {
 interface NodeStore {
   nodes: NodeMap
   stash: NodeId[]
+  trash: NodeId[]
   activePath: NodeId[]
   editingId: NodeId | null
   sidebarNodeId: NodeId | null
@@ -66,6 +69,10 @@ interface NodeStore {
 
   stashNode: (id: NodeId) => void
   unstashNode: (id: NodeId) => void
+
+  restoreFromTrash: (id: NodeId) => void
+  deleteForever: (id: NodeId) => void
+  emptyTrash: () => void
 }
 
 export const useNodeStore = create<NodeStore>()(
@@ -73,6 +80,7 @@ export const useNodeStore = create<NodeStore>()(
     (set, get) => ({
   nodes: {},
   stash: [],
+  trash: [],
   activePath: [],
   editingId: null,
   sidebarNodeId: null,
@@ -165,17 +173,71 @@ export const useNodeStore = create<NodeStore>()(
     })),
 
   removeNode: (id) => {
+    // Soft delete — moves node (and children) to trash
     set((state) => {
       const node = state.nodes[id]
       if (!node) return state
+      const updated = { ...state.nodes }
+      childrenOf(state.nodes, node.parentId)
+        .filter((s) => s.id !== id)
+        .forEach((s, i) => { updated[s.id] = { ...s, order: i } })
+      updated[id] = { ...node, parentId: null, order: 0, _trashParentId: node.parentId, _trashOrder: node.order }
+      const newPath = state.activePath.includes(id) ? [] : state.activePath
+      return {
+        nodes: updated,
+        trash: state.trash.includes(id) ? state.trash : [id, ...state.trash],
+        activePath: newPath,
+        editingId: null,
+        sidebarNodeId: state.sidebarNodeId === id ? null : state.sidebarNodeId,
+      }
+    })
+  },
+
+  restoreFromTrash: (id) => {
+    set((state) => {
+      const node = state.nodes[id]
+      if (!node) return state
+      const origParent = node._trashParentId
+      const origOrder = node._trashOrder ?? 0
+      // Restore to original parent if it still exists and isn't itself trashed
+      const parentValid =
+        origParent === ROOT_ID ||
+        (origParent != null && state.nodes[origParent] && !state.trash.includes(origParent))
+      const targetParent = parentValid ? origParent! : ROOT_ID
+      const targetOrder = parentValid
+        ? origOrder
+        : childrenOf(state.nodes, ROOT_ID).reduce((m, c) => Math.max(m, c.order), -1) + 1
+      return {
+        nodes: {
+          ...state.nodes,
+          [id]: { ...node, parentId: targetParent, order: targetOrder, _trashParentId: undefined, _trashOrder: undefined },
+        },
+        trash: state.trash.filter((t) => t !== id),
+      }
+    })
+  },
+
+  deleteForever: (id) => {
+    set((state) => {
       const toRemove = new Set([id, ...descendants(state.nodes, id)])
       const updated: NodeMap = {}
       Object.values(state.nodes).forEach((n) => {
         if (!toRemove.has(n.id)) updated[n.id] = n
       })
-      const newPath = state.activePath.some((pid) => toRemove.has(pid)) ? [] : state.activePath
-      const newSidebar = state.sidebarNodeId && toRemove.has(state.sidebarNodeId) ? null : state.sidebarNodeId
-      return { nodes: updated, activePath: newPath, editingId: null, sidebarNodeId: newSidebar }
+      return { nodes: updated, trash: state.trash.filter((t) => t !== id) }
+    })
+  },
+
+  emptyTrash: () => {
+    set((state) => {
+      const toRemove = new Set(
+        state.trash.flatMap((id) => [id, ...descendants(state.nodes, id)])
+      )
+      const updated: NodeMap = {}
+      Object.values(state.nodes).forEach((n) => {
+        if (!toRemove.has(n.id)) updated[n.id] = n
+      })
+      return { nodes: updated, trash: [] }
     })
   },
 
@@ -243,7 +305,7 @@ export const useNodeStore = create<NodeStore>()(
     }),
     {
       name: 'branchwriter-store',
-      partialize: (state) => ({ nodes: state.nodes, stash: state.stash }),
+      partialize: (state) => ({ nodes: state.nodes, stash: state.stash, trash: state.trash }),
     },
   ),
 )

@@ -1,16 +1,17 @@
 import { Fragment } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import shallow from 'zustand/shallow'
 import { useNodeStore, type NodeId, ROOT_ID } from '../store/useNodeStore'
 import { Card } from './Card'
 
 interface ColumnProps {
   parentId: NodeId
+  onClose?: () => void
 }
 
-export function Column({ parentId }: ColumnProps) {
+export function Column({ parentId, onClose }: ColumnProps) {
   const activePath = useNodeStore((s) => s.activePath)
 
   const cardIds = useNodeStore(
@@ -57,21 +58,39 @@ export function Column({ parentId }: ColumnProps) {
       }}
     >
       {/* Column header */}
-      <div style={{ padding: '20px 16px 10px', minHeight: '52px', display: 'flex', alignItems: 'flex-end' }}>
-        {isRootColumn ? (
-          <span style={{ fontSize: '10px', color: 'var(--col-header)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 500 }}>
-            Document
-          </span>
-        ) : parentLabel ? (
-          <p style={{
-            margin: 0, fontSize: '11px', color: 'var(--col-header)', lineHeight: 1.4,
-            overflow: 'hidden', display: '-webkit-box',
-            WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-          }}>
-            {parentLabel}
-          </p>
-        ) : (
-          <span style={{ fontSize: '11px', color: 'var(--col-empty)', fontStyle: 'italic' }}>Untitled</span>
+      <div style={{ padding: '20px 16px 10px', minHeight: '52px', display: 'flex', alignItems: 'flex-end', gap: '6px' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {isRootColumn ? (
+            <span style={{ fontSize: '10px', color: 'var(--col-header)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 500 }}>
+              Document
+            </span>
+          ) : parentLabel ? (
+            <p style={{
+              margin: 0, fontSize: '11px', color: 'var(--col-header)', lineHeight: 1.4,
+              overflow: 'hidden', display: '-webkit-box',
+              WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+            }}>
+              {parentLabel}
+            </p>
+          ) : (
+            <span style={{ fontSize: '11px', color: 'var(--col-empty)', fontStyle: 'italic' }}>Untitled</span>
+          )}
+        </div>
+        {onClose && (
+          <button
+            data-no-deselect="true"
+            onClick={onClose}
+            title="Close column"
+            style={{
+              flexShrink: 0, padding: '2px', background: 'transparent', border: 'none',
+              color: 'var(--text-dim)', cursor: 'pointer', lineHeight: 0, borderRadius: '4px',
+              transition: 'color 120ms',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--text-muted)' }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-dim)' }}
+          >
+            <X size={11} />
+          </button>
         )}
       </div>
 
